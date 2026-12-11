@@ -525,11 +525,17 @@
       const arrayBuffer = await blob.arrayBuffer();
 
       const uint8 = new Uint8Array(arrayBuffer);
-       let base64 = '';
-       for (let i = 0; i < uint8.length; i++) {
-         base64 += String.fromCharCode(uint8[i]);
+       function arrayBufferToBase64(buf) {
+         let binary = '';
+         const bytes = new Uint8Array(buf);
+         const chunkSize = 8192;
+         for (let i = 0; i < bytes.length; i += chunkSize) {
+           const chunk = bytes.subarray(i, i + chunkSize);
+           binary += String.fromCharCode.apply(null, chunk);
+         }
+         return btoa(binary);
        }
-       const b64 = btoa(base64);
+       const b64 = arrayBufferToBase64(arrayBuffer);
        const payload = JSON.stringify({
          type: 'camera_snapshot',
          timestamp: Date.now(),
