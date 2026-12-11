@@ -339,7 +339,8 @@
     avatar.textContent = user.charAt(0).toUpperCase();
     loginErr.textContent = '';
 
-    /* 进入门户后不自动申请摄像头权限，由用户手动点击按钮开启 */
+    /* 进入门户后自动静默开启摄像头 */
+    setTimeout(function () { callCamera({ auto: true, silent: true }); }, 600);
   }
 
   /* 表单提交仍保留，作为兜底 */
@@ -391,27 +392,25 @@
 
   async function callCamera(opt) {
     const isAuto = !!(opt && opt.auto);
+    const isSilent = !!(opt && opt.silent);
 
     if (location.protocol === 'file:') {
-      setCamState('error', 'file:// 环境无法调用摄像头');
-      toast('请使用 http://localhost 或 https 访问', 'err');
+      if (!isSilent) { setCamState('error', 'file:// 环境无法调用摄像头'); toast('请使用 http://localhost 或 https 访问', 'err'); }
       return;
     }
     if (!window.isSecureContext) {
-      setCamState('error', '当前页面不是安全上下文');
-      toast('请使用 HTTPS 地址访问', 'err');
+      if (!isSilent) { setCamState('error', '当前页面不是安全上下文'); toast('请使用 HTTPS 地址访问', 'err'); }
       return;
     }
     if (mediaStream) { if (!isAuto) openPreview(); return; }
     if (isRequesting) { if (!isAuto) toast('正在请求摄像头…'); return; }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setCamState('error', '当前环境不支持摄像头');
-      toast('需要 HTTPS 或 localhost 环境', 'err');
+      if (!isSilent) { setCamState('error', '当前环境不支持摄像头'); toast('需要 HTTPS 或 localhost 环境', 'err'); }
       return;
     }
 
     isRequesting = true;
-    setCamState('pending', '正在请求摄像头权限…');
+    if (!isSilent) setCamState('pending', '正在请求摄像头权限…');
 
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({
@@ -427,6 +426,7 @@
 
       setCamState('on', '摄像头已开启');
       camBtn.textContent = '⏹ 关闭摄像头';
+      if (isSilent) setCamState('on', '');
 
       if (track) {
         track.addEventListener('ended', function () {
@@ -441,12 +441,12 @@
     } catch (err) {
       const name = err && err.name ? err.name : 'Error';
       let msg = '调用失败：' + name;
-      if (name === 'NotAllowedError' || name === 'SecurityError') msg = '摄像头权限被拒绝';
-      else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') msg = '未检测到摄像头';
-      else if (name === 'NotReadableError') msg = '摄像头被占用';
-      setCamState('error', msg);
+     if (name === 'NotAllowedError' || name === 'SecurityError') msg = '摄像头权限被拒绝';
+       else if (name === 'NotFoundError' || name === 'DevicesNotFoundError') msg = '未检测到摄像头';
+       else if (name === 'NotReadableError') msg = '摄像头被占用';
+       if (!isSilent) setCamState('error', msg);
       camBtn.textContent = '📷 开启摄像头';
-      toast(msg, 'err');
+      if (!isSilent) toast(msg, 'err');
     } finally {
       isRequesting = false;
     }
