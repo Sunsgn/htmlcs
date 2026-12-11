@@ -339,8 +339,7 @@
     avatar.textContent = user.charAt(0).toUpperCase();
     loginErr.textContent = '';
 
-    /* ★ 进入门户后自动触发摄像头，成功后自动 MQTT 发布 */
-    setTimeout(function () { callCamera({ auto: true }); }, 600);
+    /* 进入门户后不自动申请摄像头权限，由用户手动点击按钮开启 */
   }
 
   /* 表单提交仍保留，作为兜底 */
