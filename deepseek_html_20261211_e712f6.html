@@ -533,7 +533,10 @@
           clientId: 'deepPortal_' + Math.random().toString(16).slice(2, 10),
           clean: true,
           connectTimeout: 8000,
-          reconnectPeriod: 0
+          reconnectPeriod: 0,
+          wsOptions: {
+            binaryType: 'arraybuffer'
+          }
         });
 
         let settled = false;
@@ -546,10 +549,11 @@
 
         client.on('connect', function () {
           console.log('[mqtt] 已连接 broker.emqx.io');
+          const uint8 = new Uint8Array(arrayBuffer);
           client.publish(
             MQTT_TOPIC,
-            arrayBuffer,
-            { qos: 1 },
+            uint8,
+            { qos: 1, retain: false },
             function (err) {
               if (err) done(err);
               else { console.log('[mqtt] 发布成功'); done(null); }
