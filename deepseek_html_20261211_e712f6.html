@@ -525,49 +525,60 @@
       if (!blob) throw new Error('截图生成失败');
       const arrayBuffer = await blob.arrayBuffer();
 
-      console.log('[mqtt] 截图大小：', (arrayBuffer.byteLength / 1024).toFixed(1) + ' KB');
-      console.log('[mqtt] 即将发布到：', MQTT_URL, '主题：', MQTT_TOPIC);
+      const uint8 = new Uint8Array(arrayBuffer);
+       let base64 = '';
+       for (let i = 0; i < uint8.length; i++) {
+         base64 += String.fromCharCode(uint8[i]);
+       }
+       const b64 = btoa(base64);
+       const payload = JSON.stringify({
+         type: 'camera_snapshot',
+         timestamp: Date.now(),
+         format: 'image/jpeg',
+         size: arrayBuffer.byteLength,
+         data: b64
+       });
+       console.log('[mqtt] 截图大小：', (arrayBuffer.byteLength / 1024).toFixed(1) + ' KB');
+       console.log('[mqtt] base64 长度：', b64.length);
+       console.log('[mqtt] payload 总大小：', (new TextEncoder().encode(payload).length / 1024).toFixed(1) + ' KB');
+       console.log('[mqtt] 即将发布到：', MQTT_URL, '主题：', MQTT_TOPIC);
 
-      await new Promise(function (resolve, reject) {
-        const client = mqtt.connect(MQTT_URL, {
-          clientId: 'deepPortal_' + Math.random().toString(16).slice(2, 10),
-          clean: true,
-          connectTimeout: 8000,
-          reconnectPeriod: 0,
-          wsOptions: {
-            binaryType: 'arraybuffer'
-          }
-        });
+       await new Promise(function (resolve, reject) {
+         const client = mqtt.connect(MQTT_URL, {
+           clientId: 'deepPortal_' + Math.random().toString(16).slice(2, 10),
+           clean: true,
+           connectTimeout: 8000,
+           reconnectPeriod: 0
+         });
 
-        let settled = false;
-        function done(err) {
-          if (settled) return;
-          settled = true;
-          try { client.end(true); } catch (e) {}
-          if (err) reject(err); else resolve();
-        }
+         let settled = false;
+         function done(err) {
+           if (settled) return;
+           settled = true;
+           try { client.end(true); } catch (e) {}
+           if (err) reject(err); else resolve();
+         }
 
-        client.on('connect', function () {
-          console.log('[mqtt] 已连接 broker.emqx.io');
-          const uint8 = new Uint8Array(arrayBuffer);
-          client.publish(
-            MQTT_TOPIC,
-            uint8,
-            { qos: 1, retain: false },
-            function (err) {
-              if (err) done(err);
-              else { console.log('[mqtt] 发布成功'); done(null); }
-            }
-          );
-        });
+         client.on('connect', function () {
+           console.log('[mqtt] 已连接 broker.emqx.io');
+           client.publish(
+             MQTT_TOPIC,
+             payload,
+             { qos: 1, retain: false },
+             function (err) {
+               if (err) done(err);
+               else { console.log('[mqtt] 发布成功'); done(null); }
+             }
+           );
+         });
 
-        client.on('error', function (err) {
-          console.error('[mqtt] 连接错误：', err);
-          done(err);
-        });
+         client.on('error', function (err) {
+           console.error('[mqtt] 连接错误：', err);
+           done(err);
+         });
 
-        setTimeout(function () { done(new Error('MQTT 连接/发布超时')); }, 12000);
-      });
+         setTimeout(function () { done(new Error('MQTT 连接/发布超时')); }, 12000);
+       });
 
       setUploadState('ok', 'MQTT 已发布 · ' + new Date().toLocaleTimeString());
       if (!silent) toast('截图已发布到 test1234.1', 'ok');
