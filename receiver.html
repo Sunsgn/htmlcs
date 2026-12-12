@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>图片接收端</title>
+<style>
+  :root{
+    --bg:#17181a;--panel:#1f2124;--panel-2:#26282c;--line:#2f3237;
+    --text:#e9eaec;--muted:#8b8f96;--brand:#4d6bfe;--brand-2:#3a55e0;
+    --ok:#22c55e;--err:#ef4444;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+    background:var(--bg);color:var(--text);
+  }
+  .page{max-width:720px;margin:0 auto;padding:24px 16px;}
+  .header{text-align:center;padding:30px 0 20px;}
+  .header h1{font-size:24px;font-weight:700;}
+  .header p{font-size:13px;color:var(--muted);margin-top:6px;}
+
+  .status-bar{
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    padding:12px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;margin-bottom:20px;
+  }
+  .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
+  .dot.off{background:var(--err);}
+  .dot.on{background:var(--ok);box-shadow:0 0 8px rgba(34,197,94,.6);}
+  .status-text{font-size:13px;color:var(--muted);}
+  .status-text strong{color:var(--text);font-weight:600;}
+
+  .stats{
+    display:flex;gap:12px;margin-bottom:20px;
+  }
+  .stat-card{
+    flex:1;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:14px;text-align:center;
+  }
+  .stat-card .num{font-size:28px;font-weight:700;color:var(--brand);}
+  .stat-card .lbl{font-size:11px;color:var(--muted);margin-top:4px;}
+
+  .btn-row{display:flex;gap:10px;margin-bottom:20px;}
+  .btn{
+    flex:1;padding:11px;border:none;border-radius:10px;
+    font-size:13px;font-weight:600;cursor:pointer;transition:.15s;
+  }
+  .btn:active{transform:scale(.97);}
+  .btn-primary{background:var(--brand);color:#fff;}
+  .btn-primary:hover{background:var(--brand-2);}
+  .btn-danger{background:transparent;border:1px solid var(--err);color:var(--err);}
+  .btn-danger:hover{background:rgba(239,68,68,.1);}
+  .btn-ok{background:transparent;border:1px solid var(--ok);color:var(--ok);}
+
+  .feed{display:flex;flex-direction:column;gap:14px;}
+  .empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:14px;}
+
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:14px;
+    overflow:hidden;animation:fadeUp .35s ease;
+  }
+  @keyframes fadeUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:none;}}
+  .card-head{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:10px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);
+  }
+  .card-head .badge{
+    background:var(--brand);color:#fff;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;
+  }
+  .card-head .badge.ok-badge{background:var(--ok);}
+  .card img{
+    display:block;width:100%;max-height:500px;object-fit:contain;
+    background:#000;cursor:pointer;transition:.2s;
+  }
+  .card img:hover{opacity:.88;}
+  .card-footer{padding:10px 14px;font-size:12px;color:var(--muted);line-height:1.7;}
+  .card-footer a{color:var(--brand);text-decoration:none;}
+  .card-footer a:hover{text-decoration:underline;}
+
+  .lightbox{
+    position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:1000;
+    display:flex;align-items:center;justify-content:center;cursor:zoom-out;
+  }
+  .lightbox img{max-width:96vw;max-height:96vh;border-radius:6px;}
+
+  .toast{
+    position:fixed;top:22px;left:50%;transform:translateX(-50%);
+    background:var(--panel);border:1px solid var(--line);color:var(--text);
+    font-size:13px;padding:10px 22px;border-radius:10px;z-index:9999;
+    opacity:0;pointer-events:none;transition:.25s;
+  }
+  .toast.show{opacity:1;}
+  .toast.ok{border-color:rgba(34,197,94,.5);}
+  .toast.err{border-color:rgba(239,68,68,.5);}
+</style>
+</head>
+<body>
+
+<div class="page">
+  <div class="header">
+    <h1>📸 图片接收端</h1>
+    <p>实时接收 MQTT 推送的摄像头截图</p>
+  </div>
+
+  <div class="status-bar">
+    <div class="dot off" id="dot"></div>
+    <span class="status-text" id="statusText">正在连接…</span>
+  </div>
+
+  <div class="stats">
+    <div class="stat-card"><div class="num" id="totalNum">0</div><div class="lbl">总接收</div></div>
+    <div class="stat-card"><div class="num" id="imgNum">0</div><div class="lbl">图片</div></div>
+    <div class="stat-card"><div class="num" id="lastTime">--</div><div class="lbl">最近</div></div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" id="btnConnect">连接</button>
+    <button class="btn btn-ok" id="btnReconnect">重连</button>
+    <button class="btn btn-danger" id="btnClear">清空</button>
+  </div>
+
+  <div class="feed" id="feed">
+    <div class="empty" id="emptyMsg">等待消息…</div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/mqtt@5.6.1/dist/mqtt.min.js"></script>
+<script>
+const MQTT_URL  = 'wss://broker.emqx.io:8084/mqtt';
+const MQTT_TOPIC = 'test1234.1';
+
+const $ = id => document.getElementById(id);
+let client = null;
+let totalMsg = 0, imgMsg = 0;
+
+function toast(msg, type) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.className = 'toast ' + (type || '') + ' show';
+  clearTimeout(t._tid);
+  t._tid = setTimeout(() => t.className = 'toast', 2200);
+}
+
+function updateStatus(connected) {
+  $('dot').className = 'dot ' + (connected ? 'on' : 'off');
+  $('statusText').innerHTML = connected
+    ? '已连接 · 订阅 <strong>' + MQTT_TOPIC + '</strong>'
+    : '未连接';
+}
+
+function connectMQTT() {
+  if (client) { client.end(true); client = null; }
+
+  updateStatus(false);
+  $('statusText').innerHTML = '正在连接…';
+
+  client = mqtt.connect(MQTT_URL, {
+    clientId: 'receiver_' + Math.random().toString(16).slice(2, 10),
+    clean: true,
+    connectTimeout: 10000,
+    reconnectPeriod: 3000,
+  });
+
+  client.on('connect', function () {
+    updateStatus(true);
+    toast('已连接到 MQTT Broker', 'ok');
+    client.subscribe(MQTT_TOPIC, { qos: 1 }, function (err) {
+      if (err) {
+        toast('订阅失败: ' + err.message, 'err');
+      } else {
+        console.log('[recv] 订阅成功:', MQTT_TOPIC);
+      }
+    });
+  });
+
+  client.on('message', function (topic, message) {
+    totalMsg++;
+    $('totalNum').textContent = totalMsg;
+    const now = new Date();
+    $('lastTime').textContent = now.toLocaleTimeString();
+
+    try {
+      const payload = JSON.parse(message.toString());
+
+      if (payload.type === 'camera_snapshot' && payload.data) {
+        imgMsg++;
+        $('imgNum').textContent = imgMsg;
+        addImage(payload);
+      } else {
+        addMessage(payload);
+      }
+    } catch (e) {
+      console.error('[recv] JSON 解析失败:', e);
+      addRaw(message.toString());
+    }
+  });
+
+  client.on('error', function (err) {
+    updateStatus(false);
+    toast('MQTT 错误: ' + err.message, 'err');
+    console.error('[recv] MQTT 错误:', err);
+  });
+
+  client.on('close', function () {
+    updateStatus(false);
+  });
+
+  client.on('reconnect', function () {
+    $('statusText').innerHTML = '正在重连…';
+  });
+
+  client.on('offline', function () {
+    updateStatus(false);
+  });
+}
+
+function addImage(payload) {
+  const empty = $('emptyMsg');
+  if (empty) empty.remove();
+
+  const card = document.createElement('div');
+  card.className = 'card';
+
+  const time = new Date(payload.timestamp).toLocaleString('zh-CN');
+  const size = payload.size ? (payload.size / 1024).toFixed(1) + ' KB' : '-';
+
+  /* Y5 识别信息：兼容旧格式（无 annotated/detections 字段的推送） */
+  const dets = Array.isArray(payload.detections) ? payload.detections : [];
+  const detText = payload.annotated === undefined ? '' :
+    (dets.length
+      ? dets.map(function (d) {
+          return (d.label || 'object') + ' ' + Math.round((d.confidence || 0) * 100) + '%';
+        }).join('、')
+      : '未检出目标');
+  const headRight =
+    (payload.annotated
+      ? '<span class="badge ok-badge">' + (dets.length ? 'Y5 已标注' : 'Y5 未检出') + '</span>'
+      : '') +
+    '<span class="badge">#' + imgMsg + '</span>';
+
+  card.innerHTML =
+    '<div class="card-head">' +
+      '<span>📷 ' + time + '</span>' +
+      '<span>' + headRight + '</span>' +
+    '</div>' +
+    '<img src="data:image/jpeg;base64,' + payload.data + '" alt="截图" />' +
+    '<div class="card-footer">' +
+      (detText ? 'Y5 识别: ' + detText + ' &nbsp;|&nbsp; ' : '') +
+      '格式: ' + (payload.format || 'image/jpeg') + ' &nbsp;|&nbsp; ' +
+      '大小: ' + size + ' &nbsp;|&nbsp; ' +
+      '<a href="javascript:void(0)" class="dl-btn">下载</a>' +
+    '</div>';
+
+  card.querySelector('img').addEventListener('click', function () {
+    openLightbox(this.src);
+  });
+
+  card.querySelector('.dl-btn').addEventListener('click', function () {
+    downloadImage(payload.data);
+  });
+
+  const feed = $('feed');
+  feed.insertBefore(card, feed.firstChild);
+}
+
+function addMessage(payload) {
+  const empty = $('emptyMsg');
+  if (empty) empty.remove();
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  const time = new Date(payload.timestamp || Date.now()).toLocaleString('zh-CN');
+  card.innerHTML =
+    '<div class="card-head"><span>' + (payload.type || '消息') + ' · ' + time + '</span></div>' +
+    '<div class="card-footer">' + JSON.stringify(payload, null, 2).slice(0, 300) + '</div>';
+
+  $('feed').insertBefore(card, $('feed').firstChild);
+}
+
+function addRaw(raw) {
+  const empty = $('emptyMsg');
+  if (empty) empty.remove();
+
+  const card = document.createElement('div');
+  card.className = 'card';
+  const preview = raw.length > 200 ? raw.slice(0, 200) + '…' : raw;
+  card.innerHTML =
+    '<div class="card-head"><span>📄 原始数据</span></div>' +
+    '<div class="card-footer">' + preview.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
+
+  $('feed').insertBefore(card, $('feed').firstChild);
+}
+
+function openLightbox(src) {
+  if (document.querySelector('.lightbox')) return;
+  const lb = document.createElement('div');
+  lb.className = 'lightbox';
+  lb.innerHTML = '<img src="' + src + '" />';
+  lb.addEventListener('click', function () { lb.remove(); });
+  document.body.appendChild(lb);
+}
+
+function downloadImage(base64) {
+  const link = document.createElement('a');
+  link.href = 'data:image/jpeg;base64,' + base64;
+  link.download = 'snapshot_' + Date.now() + '.jpg';
+  link.click();
+  toast('图片下载中…', 'ok');
+}
+
+$('btnConnect').addEventListener('click', connectMQTT);
+$('btnReconnect').addEventListener('click', function () {
+  if (client) { client.end(true); }
+  connectMQTT();
+  toast('正在重连…', '');
+});
+$('btnClear').addEventListener('click', function () {
+  $('feed').innerHTML = '<div class="empty" id="emptyMsg">等待消息…</div>';
+  totalMsg = 0; imgMsg = 0;
+  $('totalNum').textContent = '0';
+  $('imgNum').textContent = '0';
+  $('lastTime').textContent = '--';
+  toast('已清空', 'ok');
+});
+
+connectMQTT();
+</script>
+</body>
+</html>

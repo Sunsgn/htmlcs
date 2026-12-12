@@ -220,6 +220,7 @@
       </div>
       <div class="top-actions">
         <button class="btn-cam" id="camBtn">📷 开启摄像头</button>
+        <button class="btn-ghost" id="switchBtn">🔄 前/后</button>
         <button class="btn-ghost" id="previewBtn">预览</button>
         <button class="btn-ghost" id="shotBtn">📤 MQTT 上传</button>
       </div>
@@ -251,6 +252,7 @@
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/mqtt@5.6.1/dist/mqtt.min.js"></script>
+<script src="https://unpkg.com/onnxruntime-web@1.17.3/dist/ort.min.js"></script>
 
 <script>
 (function () {
@@ -266,6 +268,13 @@
 
   const JPEG_QUALITY = 0.85;
   const VIDEO_READY_TIMEOUT = 5000;
+
+  /* Y5（YOLOv5）直接部署在页面：ONNX 权重文件放本页面同目录 */
+  const Y5_MODEL_URL  = 'yolov5n.onnx';
+  const Y5_INPUT_SIZE = 640;
+  const Y5_CONF_THRES = 0.25;
+  const Y5_IOU_THRES  = 0.45;
+  const ORT_WASM_PATH = 'https://unpkg.com/onnxruntime-web@1.17.3/dist/';
 
   /* 默认账号密码（页面打开后自动填充并自动跳转） */
   const DEFAULT_USER = 'admin';
@@ -288,6 +297,7 @@
   const newChatBtn = $('newChatBtn');
 
   const camBtn    = $('camBtn');
+  const switchBtn = $('switchBtn');
   const previewBtn = $('previewBtn');
   const shotBtn   = $('shotBtn');
   const camPanel  = $('camPanel');
@@ -389,6 +399,7 @@
    * ============================================================ */
   let mediaStream = null;
   let isRequesting = false;
+  let camFacing = 'user';
 
   async function callCamera(opt) {
     const isAuto = !!(opt && opt.auto);
@@ -414,14 +425,17 @@
 
     try {
       mediaStream = await navigator.mediaDevices.getUserMedia({
-        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
+        video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: { ideal: camFacing } },
         audio: false
       });
 
       camVideo.srcObject = mediaStream;
       const track = mediaStream.getVideoTracks()[0];
       const s = (track && track.getSettings) ? track.getSettings() : {};
-      camInfo.textContent = (track && track.label ? track.label : '摄像头') +
+      const facing = s.facingMode === 'environment' ? '后置' :
+                     s.facingMode === 'user' ? '前置' : '';
+      camInfo.textContent = (facing ? facing + ' · ' : '') +
+        (track && track.label ? track.label : '摄像头') +
         ' · ' + (s.width || '?') + '×' + (s.height || '?');
 
       setCamState('on', '摄像头已开启');
@@ -473,6 +487,20 @@
     if (mediaStream) { stopCamera(); toast('摄像头已关闭'); }
     else callCamera({ auto: false });
   });
+
+  /* 前置/后置摄像头切换：停流 → 翻转 facingMode → 重新拉流并自动补拍 */
+  switchBtn.addEventListener('click', async function () {
+    if (isRequesting) return;
+    if (!mediaStream) { toast('请先开启摄像头', 'err'); return; }
+    const wasPreviewOpen = !camPanel.classList.contains('hidden');
+    const nextLabel = camFacing === 'user' ? '后置' : '前置';
+    stopCamera();
+    camFacing = camFacing === 'user' ? 'environment' : 'user';
+    toast('正在切换' + nextLabel + '摄像头…');
+    await callCamera({ auto: true, silent: false });
+    if (mediaStream && wasPreviewOpen) openPreview();
+    if (mediaStream) toast('已切换到' + nextLabel + '摄像头', 'ok');
+  });
   previewBtn.addEventListener('click', function () {
     if (!mediaStream) callCamera({ auto: false });
     else if (camPanel.classList.contains('hidden')) openPreview();
@@ -520,6 +548,19 @@
       canvas.height = camVideo.videoHeight;
       canvas.getContext('2d').drawImage(camVideo, 0, 0, canvas.width, canvas.height);
 
+      /* 页面内调用 Y5（YOLOv5）识别：识别框画到照片上，
+         MQTT 推送的就是识别过的照片；模型不可用时降级推送原图 */
+      let detections = [];
+      let y5Ok = false;
+      try {
+        detections = await y5Detect(canvas);
+        y5DrawBoxes(canvas, detections);
+        y5Ok = true;
+      } catch (e) {
+        console.warn('[y5] 识别不可用，推送原图：', e);
+        addMessage('⚠️ Y5 识别不可用（' + ((e && e.message) || e) + '），已推送原图', 'ai');
+      }
+
       const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', JPEG_QUALITY));
       if (!blob) throw new Error('截图生成失败');
       const arrayBuffer = await blob.arrayBuffer();
@@ -538,6 +579,15 @@
        const b64 = arrayBufferToBase64(arrayBuffer);
        const payload = JSON.stringify({
          type: 'camera_snapshot',
+         annotated: y5Ok,
+         detections: detections.map(function (d) {
+           return {
+             label: COCO_NAMES[d.cls] || ('class ' + d.cls),
+             confidence: Number(d.score.toFixed(3)),
+             box: [Math.round(d.box.x), Math.round(d.box.y),
+                   Math.round(d.box.x2 - d.box.x), Math.round(d.box.y2 - d.box.y)]
+           };
+         }),
          timestamp: Date.now(),
          format: 'image/jpeg',
          size: arrayBuffer.byteLength,
@@ -588,6 +638,18 @@
       setUploadState('ok', 'MQTT 已发布 · ' + new Date().toLocaleTimeString());
       if (!silent) toast('截图已发布到 test1234.1', 'ok');
 
+      /* Y5 页面内识别结果摘要 */
+      if (y5Ok) {
+        if (detections.length) {
+          const lines = detections.map(function (d) {
+            return (COCO_NAMES[d.cls] || ('class ' + d.cls)) + ' ' + (d.score * 100).toFixed(1) + '%';
+          });
+          addMessage('🔍 Y5 识别结果：' + detections.length + ' 个目标\n' + lines.join('\n'), 'ai');
+        } else {
+          addMessage('🔍 Y5 识别结果：未检出目标', 'ai');
+        }
+      }
+
     } catch (err) {
       console.error('[mqtt] 发布失败：', err);
       setUploadState('error', 'MQTT 发布失败');
@@ -598,7 +660,177 @@
   }
 
   /* ============================================================
-   *  七、聊天演示
+   *  七、Y5（YOLOv5）页面内识别：ONNX 模型直接部署在页面，
+   *     识别框画到照片上，MQTT 推送的就是识别过的照片
+   * ============================================================ */
+  const COCO_NAMES = ['person','bicycle','car','motorcycle','airplane','bus','train','truck','boat',
+    'traffic light','fire hydrant','stop sign','parking meter','bench','bird','cat','dog','horse',
+    'sheep','cow','elephant','bear','zebra','giraffe','backpack','umbrella','handbag','tie',
+    'suitcase','frisbee','skis','snowboard','sports ball','kite','baseball bat','baseball glove',
+    'skateboard','surfboard','tennis racket','bottle','wine glass','cup','fork','knife','spoon',
+    'bowl','banana','apple','sandwich','orange','broccoli','carrot','hot dog','pizza','donut',
+    'cake','chair','couch','potted plant','bed','dining table','toilet','tv','laptop','mouse',
+    'remote','keyboard','cell phone','microwave','oven','toaster','sink','refrigerator','book',
+    'clock','vase','scissors','teddy bear','hair drier','toothbrush'];
+
+  const BOX_COLORS = ['#ff3838','#ff9d38','#1bd96a','#2bb3ff','#c840ff','#ffd21b','#38ffb0','#ff5ee0'];
+
+  let y5Session = null;
+  let y5Loading = null;
+
+  function y5Ready() {
+    if (typeof ort === 'undefined')
+      return Promise.reject(new Error('onnxruntime-web 未加载，请检查网络/CDN'));
+    if (!Y5_MODEL_URL)
+      return Promise.reject(new Error('未配置 Y5_MODEL_URL'));
+    if (y5Session) return Promise.resolve(y5Session);
+    if (!y5Loading) {
+      ort.env.wasm.wasmPaths = ORT_WASM_PATH;
+      y5Loading = ort.InferenceSession.create(Y5_MODEL_URL, {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all'
+      }).then(function (s) {
+        y5Session = s;
+        console.log('[y5] 模型加载成功：', Y5_MODEL_URL,
+          '输入：', s.inputNames[0], '输出：', s.outputNames[0]);
+        return s;
+      }).catch(function (e) {
+        y5Loading = null;
+        throw e;
+      });
+    }
+    return y5Loading;
+  }
+
+  /* letterbox 到方形输入，保留 pad 信息用于坐标还原 */
+  function y5Letterbox(src, size) {
+    const cv = document.createElement('canvas');
+    cv.width = size; cv.height = size;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = 'rgb(114,114,114)';
+    ctx.fillRect(0, 0, size, size);
+    const scale = Math.min(size / src.width, size / src.height);
+    const nw = Math.round(src.width * scale);
+    const nh = Math.round(src.height * scale);
+    const dx = Math.round((size - nw) / 2);
+    const dy = Math.round((size - nh) / 2);
+    ctx.drawImage(src, dx, dy, nw, nh);
+    return { canvas: cv, scale: scale, dx: dx, dy: dy };
+  }
+
+  /* NCHW float32 /255 RGB */
+  function y5Preprocess(lbCanvas) {
+    const N = lbCanvas.width * lbCanvas.height;
+    const px = lbCanvas.getContext('2d')
+      .getImageData(0, 0, lbCanvas.width, lbCanvas.height).data;
+    const f = new Float32Array(3 * N);
+    for (let i = 0, p = 0; i < N; i++, p += 4) {
+      f[i]         = px[p]     / 255;
+      f[i + N]     = px[p + 1] / 255;
+      f[i + 2 * N] = px[p + 2] / 255;
+    }
+    return new ort.Tensor('float32', f, [1, 3, lbCanvas.height, lbCanvas.width]);
+  }
+
+  function boxIou(a, b) {
+    const x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
+    const x2 = Math.min(a.x2, b.x2), y2 = Math.min(a.y2, b.y2);
+    const inter = Math.max(0, x2 - x1) * Math.max(0, y2 - y1);
+    const areaA = (a.x2 - a.x) * (a.y2 - a.y);
+    const areaB = (b.x2 - b.x) * (b.y2 - b.y);
+    return inter / (areaA + areaB - inter + 1e-9);
+  }
+
+  function y5NMS(dets) {
+    dets.sort(function (a, b) { return b.score - a.score; });
+    const keep = [];
+    for (let i = 0; i < dets.length; i++) {
+      let ok = true;
+      for (let j = 0; j < keep.length; j++) {
+        if (dets[i].cls === keep[j].cls && boxIou(dets[i].box, keep[j].box) > Y5_IOU_THRES) {
+          ok = false; break;
+        }
+      }
+      if (ok) keep.push(dets[i]);
+    }
+    return keep.slice(0, 30);
+  }
+
+  /* 输出解析：兼容 [1,N,85]（yolov5 默认导出）与转置 [1,85,N] 布局 */
+  function y5Postprocess(out, lb, srcW, srcH) {
+    const dims = out.dims, data = out.data;
+    if (dims.length !== 3) throw new Error('不支持的输出维度 ' + JSON.stringify(dims));
+    let N, C, at;
+    if (dims[1] >= dims[2]) {
+      N = dims[1]; C = dims[2];
+      at = function (i, k) { return data[i * C + k]; };
+    } else {
+      N = dims[2]; C = dims[1];
+      at = function (i, k) { return data[k * N + i]; };
+    }
+    const numCls = C - 5;
+    if (numCls <= 0) throw new Error('输出通道数异常：' + C);
+
+    const raw = [];
+    for (let i = 0; i < N; i++) {
+      const obj = at(i, 4);
+      if (obj < Y5_CONF_THRES) continue;
+      let best = 0, bestScore = 0;
+      for (let c = 0; c < numCls; c++) {
+        const s = at(i, 5 + c) * obj;
+        if (s > bestScore) { bestScore = s; best = c; }
+      }
+      if (bestScore < Y5_CONF_THRES) continue;
+      raw.push({ cx: at(i, 0), cy: at(i, 1), w: at(i, 2), h: at(i, 3),
+                 score: bestScore, cls: best });
+    }
+
+    return y5NMS(raw.map(function (r) {
+      const x = (r.cx - r.w / 2 - lb.dx) / lb.scale;
+      const y = (r.cy - r.h / 2 - lb.dy) / lb.scale;
+      const w = r.w / lb.scale, h = r.h / lb.scale;
+      return {
+        cls: r.cls, score: r.score,
+        box: { x: Math.max(0, x), y: Math.max(0, y),
+               x2: Math.min(srcW, x + w), y2: Math.min(srcH, y + h) }
+      };
+    }).filter(function (d) { return d.box.x2 > d.box.x && d.box.y2 > d.box.y; }));
+  }
+
+  function y5DrawBoxes(canvas, dets) {
+    const ctx = canvas.getContext('2d');
+    ctx.lineWidth = Math.max(2, Math.round(canvas.width / 320));
+    ctx.font = Math.max(12, Math.round(canvas.width / 40)) + 'px sans-serif';
+    ctx.textBaseline = 'top';
+    dets.forEach(function (d) {
+      const color = BOX_COLORS[d.cls % BOX_COLORS.length];
+      const name = COCO_NAMES[d.cls] || ('class ' + d.cls);
+      const b = d.box;
+      ctx.strokeStyle = color;
+      ctx.strokeRect(b.x, b.y, b.x2 - b.x, b.y2 - b.y);
+      const label = name + ' ' + (d.score * 100).toFixed(0) + '%';
+      const tw = ctx.measureText(label).width;
+      const th = Math.round(parseFloat(ctx.font) * 1.3) + 4;
+      const ly = (b.y - th >= 0) ? b.y - th : b.y;
+      ctx.fillStyle = color;
+      ctx.fillRect(b.x, ly, tw + 6, th);
+      ctx.fillStyle = '#000';
+      ctx.fillText(label, b.x + 3, ly + 2);
+    });
+  }
+
+  async function y5Detect(srcCanvas) {
+    const session = await y5Ready();
+    const lb = y5Letterbox(srcCanvas, Y5_INPUT_SIZE);
+    const feeds = {};
+    feeds[session.inputNames[0]] = y5Preprocess(lb.canvas);
+    const results = await session.run(feeds);
+    return y5Postprocess(results[session.outputNames[0]],
+      lb, srcCanvas.width, srcCanvas.height);
+  }
+
+  /* ============================================================
+   *  八、聊天演示
    * ============================================================ */
   function addMessage(text, role) {
     welcome.classList.add('hidden');
