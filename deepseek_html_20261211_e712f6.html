@@ -270,7 +270,7 @@
   const VIDEO_READY_TIMEOUT = 5000;
 
   /* Y5（YOLOv5）直接部署在页面：ONNX 权重文件放本页面同目录 */
-  const Y5_MODEL_URL  = 'yolov5n.onnx';
+  const Y5_MODEL_URL  = 'yolo12n.onnx'; // 回退 YOLOv5：改回 'yolov5n.onnx'
   const Y5_INPUT_SIZE = 640;
   const Y5_CONF_THRES = 0.25;
   const Y5_IOU_THRES  = 0.45;
@@ -559,6 +559,18 @@
       canvas.height = camVideo.videoHeight;
       canvas.getContext('2d').drawImage(camVideo, 0, 0, canvas.width, canvas.height);
 
+      /* 诊断：本帧平均亮度，用于区分“黑帧/暗光”与“画面无目标” */
+      (function () {
+        const d = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        let sum = 0, n = 0;
+        for (let i = 0; i < d.length; i += 4 * 97) {
+          sum += d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114; n++;
+        }
+        const b = sum / n;
+        console.log('[y5] 帧 ' + canvas.width + 'x' + canvas.height + ' 平均亮度=' + b.toFixed(1));
+        if (b < 8) console.warn('[y5] 帧偏黑：视频可能未渲染或处于暗光');
+      })();
+
       /* 页面内调用 Y5（YOLOv5）识别：识别框画到照片上，
          MQTT 推送的就是识别过的照片；模型不可用时降级推送原图 */
       let detections = [];
@@ -772,7 +784,10 @@
     return keep.slice(0, 30);
   }
 
-  /* 输出解析：兼容 [1,N,85]（yolov5 默认导出）与转置 [1,85,N] 布局 */
+  /* 输出解析：自动识别两种布局
+     - YOLOv5       : [1, N, 85]（4 box + 1 obj + 80 cls）
+     - YOLOv8/11/12 : [1, 84, N]（4 box + 80 cls，无 obj，sigmoid 已内置）
+     支持转置/非转置排列，v5 与 v12 共用同一套 NMS。 */
   function y5Postprocess(out, lb, srcW, srcH) {
     const dims = out.dims, data = out.data;
     if (dims.length !== 3) throw new Error('不支持的输出维度 ' + JSON.stringify(dims));
@@ -784,22 +799,37 @@
       N = dims[2]; C = dims[1];
       at = function (i, k) { return data[k * N + i]; };
     }
-    const numCls = C - 5;
-    if (numCls <= 0) throw new Error('输出通道数异常：' + C);
+    const NC = COCO_NAMES.length;          // 80
+    const isV5 = (C === NC + 5);           // 85：有 objectness
+    const isV8 = (C === NC + 4);           // 84：v8/11/12，无 objectness
+    if (!isV5 && !isV8) throw new Error('无法识别输出通道数 C=' + C + '（期望 ' + (NC + 5) + ' 或 ' + (NC + 4) + '）');
 
+    let _maxScore = 0;
     const raw = [];
     for (let i = 0; i < N; i++) {
-      const obj = at(i, 4);
-      if (obj < Y5_CONF_THRES) continue;
       let best = 0, bestScore = 0;
-      for (let c = 0; c < numCls; c++) {
-        const s = at(i, 5 + c) * obj;
-        if (s > bestScore) { bestScore = s; best = c; }
+      if (isV5) {
+        const obj = at(i, 4);
+        if (obj < Y5_CONF_THRES) continue;
+        for (let c = 0; c < NC; c++) {
+          const s = at(i, 5 + c) * obj;
+          if (s > bestScore) { bestScore = s; best = c; }
+        }
+      } else {
+        for (let c = 0; c < NC; c++) {
+          const s = at(i, 4 + c);
+          if (s > bestScore) { bestScore = s; best = c; }
+        }
       }
+      if (bestScore > _maxScore) _maxScore = bestScore;
       if (bestScore < Y5_CONF_THRES) continue;
       raw.push({ cx: at(i, 0), cy: at(i, 1), w: at(i, 2), h: at(i, 3),
                  score: bestScore, cls: best });
     }
+
+    console.log('[y5] style=' + (isV5 ? 'v5' : 'v8/v12') + ' N=' + N + ' C=' + C +
+      ' maxScore=' + _maxScore.toFixed(3) + ' anchors>=conf=' + raw.length);
+    window.__y5LastMaxObj = _maxScore;   // 保留旧变量名，兼容既有调试
 
     return y5NMS(raw.map(function (r) {
       const x = (r.cx - r.w / 2 - lb.dx) / lb.scale;
