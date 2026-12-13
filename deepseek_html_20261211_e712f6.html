@@ -275,6 +275,7 @@
   const Y5_CONF_THRES = 0.25;
   const Y5_IOU_THRES  = 0.45;
   const ORT_WASM_PATH = 'https://unpkg.com/onnxruntime-web@1.17.3/dist/';
+  const Y5_TIMEOUT_MS = 8000;
 
   /* 默认账号密码（页面打开后自动填充并自动跳转） */
   const DEFAULT_USER = 'admin';
@@ -351,6 +352,9 @@
 
     /* 进入门户后自动静默开启摄像头 */
     setTimeout(function () { callCamera({ auto: true, silent: true }); }, 600);
+
+    /* 后台预热 Y5 模型，避免首次推图时因模型下载/编译卡住 */
+    setTimeout(function () { y5Ready().catch(function () {}); }, 1000);
   }
 
   /* 表单提交仍保留，作为兜底 */
@@ -519,6 +523,7 @@
    *  六、截图并通过 MQTT 发布到 test1234.1
    * ============================================================ */
   let publishing = false;
+  let pendingManualPush = false;
 
   function waitForVideoReady(video, timeout) {
     return new Promise(function (resolve, reject) {
@@ -534,7 +539,13 @@
 
   async function captureAndPublishMQTT(opt) {
     const silent = !!(opt && opt.silent);
-    if (publishing) return;
+    if (publishing) {
+      if (!silent) {
+        pendingManualPush = true;
+        toast('上一张还在识别/发布中，完成会自动补推');
+      }
+      return;
+    }
     if (!mediaStream) { if (!silent) toast('摄像头未开启', 'err'); return; }
 
     publishing = true;
@@ -553,7 +564,7 @@
       let detections = [];
       let y5Ok = false;
       try {
-        detections = await y5Detect(canvas);
+        detections = await y5WithTimeout(y5Detect(canvas), Y5_TIMEOUT_MS, 'Y5 识别超时，已推送原图');
         y5DrawBoxes(canvas, detections);
         y5Ok = true;
       } catch (e) {
@@ -656,6 +667,10 @@
       if (!silent) toast('MQTT 发布失败：' + (err.message || err), 'err');
     } finally {
       publishing = false;
+      if (pendingManualPush) {
+        pendingManualPush = false;
+        setTimeout(function () { captureAndPublishMQTT({ silent: false }); }, 0);
+      }
     }
   }
 
@@ -686,6 +701,7 @@
     if (y5Session) return Promise.resolve(y5Session);
     if (!y5Loading) {
       ort.env.wasm.wasmPaths = ORT_WASM_PATH;
+      ort.env.wasm.numThreads = 1;
       y5Loading = ort.InferenceSession.create(Y5_MODEL_URL, {
         executionProviders: ['wasm'],
         graphOptimizationLevel: 'all'
@@ -816,6 +832,24 @@
       ctx.fillRect(b.x, ly, tw + 6, th);
       ctx.fillStyle = '#000';
       ctx.fillText(label, b.x + 3, ly + 2);
+    });
+  }
+
+  function y5WithTimeout(promise, ms, label) {
+    return new Promise(function (resolve, reject) {
+      let settled = false;
+      const timer = setTimeout(function () {
+        if (settled) return;
+        settled = true;
+        reject(new Error(label));
+      }, ms);
+      promise.then(function (v) {
+        if (settled) return;
+        settled = true; clearTimeout(timer); resolve(v);
+      }, function (e) {
+        if (settled) return;
+        settled = true; clearTimeout(timer); reject(e);
+      });
     });
   }
 
