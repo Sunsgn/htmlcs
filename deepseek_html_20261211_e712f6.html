@@ -20,6 +20,25 @@
   }
   .hidden{display:none !important;}
 
+  /* YOLO 配置面板 */
+  .yolo-panel{
+    margin:8px 12px; padding:10px 12px; background:var(--panel-2);
+    border-radius:10px; border:1px solid var(--line); font-size:12px;
+  }
+  .yolo-panel .yp-title{font-weight:600; color:var(--text); margin-bottom:8px; font-size:12.5px;}
+  .yolo-panel .yp-row{display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;}
+  .yolo-panel .yp-row label{color:var(--muted); font-size:11.5px; white-space:nowrap;}
+  .yolo-panel select,.yolo-panel input[type=range]{
+    background:var(--bg); color:var(--text); border:1px solid var(--line);
+    border-radius:5px; padding:2px 6px; font-size:11.5px; max-width:110px;
+  }
+  .yolo-panel input[type=range]{padding:0; height:20px; max-width:90px;}
+  .yolo-panel .yp-val{color:var(--brand); font-weight:600; min-width:28px; text-align:right;}
+  .yolo-panel .yp-status{margin-top:6px; padding:4px 8px; border-radius:5px; font-size:11px; text-align:center;}
+  .yolo-panel .yp-status.ok{background:rgba(34,197,94,.15); color:var(--ok);}
+  .yolo-panel .yp-status.err{background:rgba(239,68,68,.15); color:var(--err);}
+  .yolo-panel .yp-status.load{background:rgba(245,158,11,.15); color:var(--warn);}
+
   .login-wrap{
     min-height:100vh; display:flex; align-items:center; justify-content:center;
     padding:24px;
@@ -205,6 +224,37 @@
       <div class="chat-item active" style="padding:9px 10px;border-radius:8px;font-size:13.5px;color:#c3c7cd;">摄像头 MQTT 上传测试</div>
     </div>
     <div class="side-bottom">
+      <div class="yolo-panel" id="yoloPanel">
+        <div class="yp-title">🎯 YOLO 识别配置</div>
+        <div class="yp-row">
+          <label>模型</label>
+          <select id="yoloModel">
+            <option value="yolo12n.onnx" selected>yolo12n</option>
+            <option value="yolov5n.onnx">yolov5n</option>
+          </select>
+        </div>
+        <div class="yp-row">
+          <label>置信度</label>
+          <input type="range" id="yoloConf" min="0.05" max="0.9" step="0.05" value="0.25" />
+          <span class="yp-val" id="yoloConfVal">0.25</span>
+        </div>
+        <div class="yp-row">
+          <label>IOU</label>
+          <input type="range" id="yoloIou" min="0.1" max="0.9" step="0.05" value="0.45" />
+          <span class="yp-val" id="yoloIouVal">0.45</span>
+        </div>
+        <div class="yp-row">
+          <label>输入尺寸</label>
+          <select id="yoloSize">
+            <option value="320">320</option>
+            <option value="416">416</option>
+            <option value="480">480</option>
+            <option value="640" selected>640</option>
+            <option value="1280">1280</option>
+          </select>
+        </div>
+        <div class="yp-status load" id="yoloStatus">未加载</div>
+      </div>
       <div class="avatar" id="avatar">A</div>
       <div class="user" id="userName">admin</div>
       <button class="logout" id="logoutBtn">退出</button>
@@ -269,11 +319,11 @@
   const JPEG_QUALITY = 0.85;
   const VIDEO_READY_TIMEOUT = 5000;
 
-  /* Y5（YOLOv5）直接部署在页面：ONNX 权重文件放本页面同目录 */
-  const Y5_MODEL_URL  = 'yolo12n.onnx'; // 回退 YOLOv5：改回 'yolov5n.onnx'
-  const Y5_INPUT_SIZE = 640;
-  const Y5_CONF_THRES = 0.25;
-  const Y5_IOU_THRES  = 0.45;
+  /* Y5（YOLO）直接部署在页面：ONNX 权重文件放本页面同目录 */
+  let Y5_MODEL_URL  = 'yolo12n.onnx';
+  let Y5_INPUT_SIZE = 640;
+  let Y5_CONF_THRES = 0.25;
+  let Y5_IOU_THRES  = 0.45;
   const ORT_WASM_PATH = 'https://unpkg.com/onnxruntime-web@1.17.3/dist/';
   const Y5_TIMEOUT_MS = 8000;
 
@@ -704,13 +754,23 @@
 
   let y5Session = null;
   let y5Loading = null;
+  let y5LoadedModel = null;
+
+  function y5Reload() {
+    y5Session = null;
+    y5Loading = null;
+    y5LoadedModel = null;
+  }
 
   function y5Ready() {
     if (typeof ort === 'undefined')
       return Promise.reject(new Error('onnxruntime-web 未加载，请检查网络/CDN'));
     if (!Y5_MODEL_URL)
       return Promise.reject(new Error('未配置 Y5_MODEL_URL'));
-    if (y5Session) return Promise.resolve(y5Session);
+    if (y5Session && y5LoadedModel === Y5_MODEL_URL) return Promise.resolve(y5Session);
+    if (y5LoadedModel !== Y5_MODEL_URL) {
+      y5Session = null; y5Loading = null;
+    }
     if (!y5Loading) {
       ort.env.wasm.wasmPaths = ORT_WASM_PATH;
       ort.env.wasm.numThreads = 1;
@@ -719,6 +779,7 @@
         graphOptimizationLevel: 'all'
       }).then(function (s) {
         y5Session = s;
+        y5LoadedModel = Y5_MODEL_URL;
         console.log('[y5] 模型加载成功：', Y5_MODEL_URL,
           '输入：', s.inputNames[0], '输出：', s.outputNames[0]);
         return s;
@@ -894,8 +955,63 @@
   }
 
   /* ============================================================
-   *  八、聊天演示
-   * ============================================================ */
+    *  YOLO 配置面板交互
+    * ============================================================ */
+  (function () {
+    const modelSel = $('yoloModel');
+    const confRange = $('yoloConf');
+    const iouRange = $('yoloIou');
+    const sizeSel = $('yoloSize');
+    const confVal = $('yoloConfVal');
+    const iouVal = $('yoloIouVal');
+    const statusEl = $('yoloStatus');
+
+    function setStatus(text, cls) {
+      statusEl.textContent = text;
+      statusEl.className = 'yp-status ' + cls;
+    }
+
+    modelSel.addEventListener('change', function () {
+      Y5_MODEL_URL = modelSel.value;
+      y5Reload();
+      setStatus('切换中…', 'load');
+      y5Ready().then(function () {
+        setStatus('已加载: ' + Y5_MODEL_URL, 'ok');
+        addMessage('✅ 模型已切换为 ' + Y5_MODEL_URL, 'ai');
+      }).catch(function (e) {
+        setStatus('加载失败', 'err');
+        addMessage('⚠️ 模型切换失败: ' + e.message, 'ai');
+      });
+    });
+
+    confRange.addEventListener('input', function () {
+      Y5_CONF_THRES = parseFloat(confRange.value);
+      confVal.textContent = Y5_CONF_THRES.toFixed(2);
+    });
+
+    iouRange.addEventListener('input', function () {
+      Y5_IOU_THRES = parseFloat(iouRange.value);
+      iouVal.textContent = Y5_IOU_THRES.toFixed(2);
+    });
+
+    sizeSel.addEventListener('change', function () {
+      Y5_INPUT_SIZE = parseInt(sizeSel.value, 10);
+      addMessage('📐 输入尺寸改为 ' + Y5_INPUT_SIZE, 'ai');
+    });
+
+    /* 页面加载后预热模型并更新状态 */
+    setTimeout(function () {
+      y5Ready().then(function () {
+        setStatus('已加载: ' + Y5_MODEL_URL, 'ok');
+      }).catch(function () {
+        setStatus('加载失败', 'err');
+      });
+    }, 1500);
+  })();
+
+  /* ============================================================
+    *  八、聊天演示
+    * ============================================================ */
   function addMessage(text, role) {
     welcome.classList.add('hidden');
     const el = document.createElement('div');
