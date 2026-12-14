@@ -576,12 +576,12 @@
       let detections = [];
       let y5Ok = false;
       try {
-        detections = await y5WithTimeout(y5Detect(canvas), Y5_TIMEOUT_MS, 'Y5 识别超时，已推送原图');
+        detections = await y5WithTimeout(y5Detect(canvas), Y5_TIMEOUT_MS, 'Y12 识别超时，已推送原图');
         y5DrawBoxes(canvas, detections);
         y5Ok = true;
       } catch (e) {
         console.warn('[y5] 识别不可用，推送原图：', e);
-        addMessage('⚠️ Y5 识别不可用（' + ((e && e.message) || e) + '），已推送原图', 'ai');
+        addMessage('⚠️ Y12 识别不可用（' + ((e && e.message) || e) + '），已推送原图', 'ai');
       }
 
       const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', JPEG_QUALITY));
@@ -667,9 +667,9 @@
           const lines = detections.map(function (d) {
             return (COCO_NAMES[d.cls] || ('class ' + d.cls)) + ' ' + (d.score * 100).toFixed(1) + '%';
           });
-          addMessage('🔍 Y5 识别结果：' + detections.length + ' 个目标\n' + lines.join('\n'), 'ai');
+          addMessage('🔍 Y12 识别结果：' + detections.length + ' 个目标\n' + lines.join('\n'), 'ai');
         } else {
-          addMessage('🔍 Y5 识别结果：未检出目标', 'ai');
+          addMessage('🔍 Y12 识别结果：未检出目标', 'ai');
         }
       }
 
