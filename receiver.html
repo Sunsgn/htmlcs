@@ -3,331 +3,152 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>图片接收端</title>
+<title>MQTT 图片接收中心</title>
 <style>
-  :root{
-    --bg:#17181a;--panel:#1f2124;--panel-2:#26282c;--line:#2f3237;
-    --text:#e9eaec;--muted:#8b8f96;--brand:#4d6bfe;--brand-2:#3a55e0;
-    --ok:#22c55e;--err:#ef4444;
-  }
-  *{margin:0;padding:0;box-sizing:border-box;}
-  html,body{height:100%;}
-  body{
-    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
-    background:var(--bg);color:var(--text);
-  }
-  .page{max-width:720px;margin:0 auto;padding:24px 16px;}
-  .header{text-align:center;padding:30px 0 20px;}
-  .header h1{font-size:24px;font-weight:700;}
-  .header p{font-size:13px;color:var(--muted);margin-top:6px;}
-
-  .status-bar{
-    display:flex;align-items:center;justify-content:center;gap:10px;
-    padding:12px;background:var(--panel);border:1px solid var(--line);
-    border-radius:12px;margin-bottom:20px;
-  }
-  .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;}
-  .dot.off{background:var(--err);}
-  .dot.on{background:var(--ok);box-shadow:0 0 8px rgba(34,197,94,.6);}
-  .status-text{font-size:13px;color:var(--muted);}
-  .status-text strong{color:var(--text);font-weight:600;}
-
-  .stats{
-    display:flex;gap:12px;margin-bottom:20px;
-  }
-  .stat-card{
-    flex:1;background:var(--panel);border:1px solid var(--line);
-    border-radius:12px;padding:14px;text-align:center;
-  }
-  .stat-card .num{font-size:28px;font-weight:700;color:var(--brand);}
-  .stat-card .lbl{font-size:11px;color:var(--muted);margin-top:4px;}
-
-  .btn-row{display:flex;gap:10px;margin-bottom:20px;}
-  .btn{
-    flex:1;padding:11px;border:none;border-radius:10px;
-    font-size:13px;font-weight:600;cursor:pointer;transition:.15s;
-  }
-  .btn:active{transform:scale(.97);}
-  .btn-primary{background:var(--brand);color:#fff;}
-  .btn-primary:hover{background:var(--brand-2);}
-  .btn-danger{background:transparent;border:1px solid var(--err);color:var(--err);}
-  .btn-danger:hover{background:rgba(239,68,68,.1);}
-  .btn-ok{background:transparent;border:1px solid var(--ok);color:var(--ok);}
-
-  .feed{display:flex;flex-direction:column;gap:14px;}
-  .empty{text-align:center;color:var(--muted);padding:60px 20px;font-size:14px;}
-
-  .card{
-    background:var(--panel);border:1px solid var(--line);border-radius:14px;
-    overflow:hidden;animation:fadeUp .35s ease;
-  }
-  @keyframes fadeUp{from{opacity:0;transform:translateY(12px);}to{opacity:1;transform:none;}}
-  .card-head{
-    display:flex;align-items:center;justify-content:space-between;
-    padding:10px 14px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted);
-  }
-  .card-head .badge{
-    background:var(--brand);color:#fff;padding:2px 8px;border-radius:6px;font-size:11px;font-weight:600;
-  }
-  .card-head .badge.ok-badge{background:var(--ok);}
-  .card img{
-    display:block;width:100%;max-height:500px;object-fit:contain;
-    background:#000;cursor:pointer;transition:.2s;
-  }
-  .card img:hover{opacity:.88;}
-  .card-footer{padding:10px 14px;font-size:12px;color:var(--muted);line-height:1.7;}
-  .card-footer a{color:var(--brand);text-decoration:none;}
-  .card-footer a:hover{text-decoration:underline;}
-
-  .lightbox{
-    position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:1000;
-    display:flex;align-items:center;justify-content:center;cursor:zoom-out;
-  }
-  .lightbox img{max-width:96vw;max-height:96vh;border-radius:6px;}
-
-  .toast{
-    position:fixed;top:22px;left:50%;transform:translateX(-50%);
-    background:var(--panel);border:1px solid var(--line);color:var(--text);
-    font-size:13px;padding:10px 22px;border-radius:10px;z-index:9999;
-    opacity:0;pointer-events:none;transition:.25s;
-  }
-  .toast.show{opacity:1;}
-  .toast.ok{border-color:rgba(34,197,94,.5);}
-  .toast.err{border-color:rgba(239,68,68,.5);}
+:root{color-scheme:dark;--bg:#0a0f1e;--panel:#111a30;--panel2:#1a2545;--line:rgba(148,163,184,.16);--line2:rgba(148,163,184,.3);--text:#eef2ff;--muted:#8b9cc0;--brand:#6d7cff;--brand2:#8c6fff;--ok:#35d07f;--warn:#f5b942;--err:#ff647c;--radius:14px}
+ *{box-sizing:border-box}html,body{min-height:100%}body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--text);background:radial-gradient(circle at 12% -4%,rgba(109,124,255,.15),transparent 36rem),radial-gradient(circle at 92% 6%,rgba(140,111,255,.1),transparent 30rem),var(--bg);-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+button{font:inherit;color:inherit}.shell{width:min(1240px,calc(100% - 40px));margin:auto;padding:30px 0 64px}.topbar{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin-bottom:18px}.eyebrow{color:#9ca8ff;font-size:11px;font-weight:750;letter-spacing:.14em;text-transform:uppercase}h1{margin:6px 0 0;font-size:clamp(24px,3.2vw,34px);line-height:1.15;letter-spacing:-.03em;font-weight:800}.subtitle{display:none}
+.connection{flex:none;min-width:236px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}.connection-main{display:flex;align-items:center;gap:9px;font-size:12.5px;font-weight:700;white-space:nowrap}.dot{width:9px;height:9px;border-radius:50%;background:var(--err);flex:none}.dot.connecting{background:var(--warn);animation:pulse 1.1s infinite}.dot.on{background:var(--ok);box-shadow:0 0 0 4px rgba(53,208,127,.12),0 0 14px rgba(53,208,127,.45)}.connection-sub{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}@keyframes pulse{50%{opacity:.35}}
+.stats{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:14px}.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:11px 14px;transition:border-color .18s}.stat:hover{border-color:var(--line2)}.stat-label{color:var(--muted);font-size:10.5px;font-weight:600;letter-spacing:.02em;margin-bottom:6px}.stat-value{font-size:22px;font-weight:800;letter-spacing:-.02em;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}.stat-value.small{font-size:12.5px;font-weight:650;line-height:1.65;overflow-wrap:anywhere}
+.toolbar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px;background:var(--panel);border:1px solid var(--line);border-radius:12px;margin-bottom:16px}.filters{display:flex;gap:4px;padding:3px;border-radius:9px;background:rgba(6,11,25,.6)}.filter,.btn{border:0;border-radius:7px;cursor:pointer;transition:background .16s,color .16s,filter .16s;font-weight:650;font-size:12px}.filter{padding:7px 13px;color:var(--muted);background:transparent}.filter.active{color:#fff;background:var(--panel2)}.filter:hover:not(.active){color:var(--text)}.filter-count{margin-left:5px;padding:1px 6px;border-radius:999px;background:rgba(109,124,255,.18);color:#b5beff;font-size:10px;font-variant-numeric:tabular-nums}.filter.active .filter-count{background:rgba(255,255,255,.14);color:#fff}.spacer{flex:1}.btn{padding:7px 13px;background:var(--panel2);border:1px solid var(--line)}.btn:hover{filter:brightness(1.12)}.btn.primary{background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:transparent}.btn.danger{color:#ff91a2;background:rgba(255,100,124,.08);border-color:rgba(255,100,124,.25)}.btn:disabled{opacity:.5;cursor:default}
+.feed{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;min-width:0;animation:enter .24s ease both;transition:border-color .18s}.card:hover{border-color:var(--line2)}.card.data-card{grid-column:1/-1}@keyframes enter{from{opacity:0;transform:translateY(8px)}}.card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 13px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.015)}.card-title{min-width:0}.card-title strong{display:block;font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card-title span{color:var(--muted);font-size:10.5px;font-variant-numeric:tabular-nums}.badges{display:flex;align-items:center;gap:5px;flex:none}.badge{padding:3px 8px;border-radius:999px;background:rgba(109,124,255,.15);color:#b5beff;font-size:10px;font-weight:700;white-space:nowrap}.badge.ok{background:rgba(53,208,127,.13);color:#73e9a9}.badge.ir{background:rgba(245,185,66,.15);color:#f5b942;border:1px solid rgba(245,185,66,.35)}.snapshot{display:block;width:100%;height:225px;object-fit:contain;background:#060913;cursor:zoom-in;transition:filter .18s}.card:hover .snapshot{filter:brightness(1.05)}.card-body{padding:11px 13px 13px}.meta{color:var(--muted);font-size:10.5px;line-height:1.7;overflow-wrap:anywhere}.meta-dev{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}.detections{margin-top:8px;display:flex;flex-wrap:wrap;gap:5px}.detection{padding:3px 7px;border-radius:6px;background:rgba(109,124,255,.1);color:#c7ceff;font-size:10px;font-weight:650}.actions{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:10px}.link-btn{border:0;padding:0;background:transparent;color:#aeb7ff;cursor:pointer;font-size:11px;font-weight:600}.link-btn:hover{color:#fff;text-decoration:underline}details{margin-top:10px}summary{cursor:pointer;color:#aeb7ff;font-size:11px;font-weight:600;user-select:none;list-style:none}summary::-webkit-details-marker{display:none}summary::before{content:'▸';display:inline-block;margin-right:6px;transition:transform .16s}details[open]>summary::before{transform:rotate(90deg)}pre{max-height:320px;overflow:auto;margin:8px 0 0;padding:11px 12px;border-radius:9px;background:rgba(4,8,18,.75);border:1px solid var(--line);color:#cdd7ed;font:10.5px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}.empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;border:1px dashed var(--line2);border-radius:var(--radius);padding:84px 20px;color:var(--muted)}.empty-icon{font-size:38px;margin-bottom:8px;opacity:.7}.empty strong{color:var(--text);font-size:14px;font-weight:700}.empty span{font-size:12px}.load-more{display:block;margin:18px auto 0;min-width:150px}.lightbox{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:20px;background:rgba(2,5,13,.94);cursor:zoom-out}.lightbox img{max-width:96vw;max-height:94vh;object-fit:contain;border-radius:10px;box-shadow:0 24px 80px rgba(0,0,0,.6)}.toast{position:fixed;left:50%;top:20px;z-index:100;transform:translate(-50%,-12px);opacity:0;pointer-events:none;max-width:min(520px,calc(100% - 32px));padding:11px 16px;border-radius:10px;background:#141c32;border:1px solid var(--line);box-shadow:0 16px 40px rgba(0,0,0,.35);font-size:12px;transition:.22s}.toast.show{opacity:1;transform:translate(-50%,0)}.toast.ok{border-color:rgba(53,208,127,.45)}.toast.err{border-color:rgba(255,100,124,.5)}
+@media(max-width:760px){.shell{width:min(100% - 22px,1180px);padding-top:22px}.topbar{display:block}.connection{margin-top:18px;min-width:0}.stats{grid-template-columns:repeat(2,1fr)}.feed{grid-template-columns:1fr}.toolbar{align-items:stretch;flex-wrap:wrap}.filters{width:100%}.filter{flex:1}.spacer{display:none}.toolbar>.btn{flex:1}.snapshot{height:280px}}
 </style>
 </head>
 <body>
-
-<div class="page">
-  <div class="header">
-    <h1>📸 图片接收端</h1>
-    <p>实时接收 MQTT 推送的摄像头截图</p>
-  </div>
-
-  <div class="status-bar">
-    <div class="dot off" id="dot"></div>
-    <span class="status-text" id="statusText">正在连接…</span>
-  </div>
-
-  <div class="stats">
-    <div class="stat-card"><div class="num" id="totalNum">0</div><div class="lbl">总接收</div></div>
-    <div class="stat-card"><div class="num" id="imgNum">0</div><div class="lbl">图片</div></div>
-    <div class="stat-card"><div class="num" id="lastTime">--</div><div class="lbl">最近</div></div>
-  </div>
-
-  <div class="btn-row">
-    <button class="btn btn-primary" id="btnConnect">连接</button>
-    <button class="btn btn-ok" id="btnReconnect">重连</button>
-    <button class="btn btn-danger" id="btnClear">清空</button>
-  </div>
-
-  <div class="feed" id="feed">
-    <div class="empty" id="emptyMsg">等待消息…</div>
-  </div>
-</div>
-
-<div class="toast" id="toast"></div>
-
+<main class="shell">
+  <header class="topbar">
+    <div><div class="eyebrow">Realtime monitor</div><h1>MQTT 图片接收中心</h1></div>
+    <section class="connection" aria-live="polite"><div class="connection-main"><span class="dot connecting" id="statusDot"></span><span id="statusText">正在自动连接</span></div><div class="connection-sub" id="statusSub" title="test1234.1">test1234.1</div></section>
+  </header>
+  <section class="stats" aria-label="接收统计">
+    <div class="stat"><div class="stat-label">已保存消息</div><div class="stat-value" id="totalNum">0</div></div>
+    <div class="stat"><div class="stat-label">图片消息</div><div class="stat-value" id="imageNum">0</div></div>
+    <div class="stat"><div class="stat-label">红外报警</div><div class="stat-value" id="irNum">0</div></div>
+    <div class="stat"><div class="stat-label">本地存储占用</div><div class="stat-value small" id="storageNum">计算中</div></div>
+    <div class="stat"><div class="stat-label">最近接收</div><div class="stat-value small" id="lastTime">暂无</div></div>
+  </section>
+  <section class="toolbar" aria-label="消息工具栏">
+    <div class="filters" role="group" aria-label="消息筛选"><button class="filter active" data-filter="all">全部<span class="filter-count" id="countAll">0</span></button><button class="filter" data-filter="image">图片<span class="filter-count" id="countImage">0</span></button><button class="filter" data-filter="data">其他数据<span class="filter-count" id="countData">0</span></button><button class="filter" data-filter="ir">红外报警<span class="filter-count" id="countIr">0</span></button></div>
+    <div class="spacer"></div><button class="btn primary" id="reconnectBtn">重新连接</button><button class="btn" id="exportBtn">导出记录</button><button class="btn danger" id="clearBtn">清空历史</button>
+  </section>
+  <section class="feed" id="feed" aria-live="polite"></section><button class="btn load-more" id="loadMoreBtn" hidden>加载更多</button>
+</main>
+<div class="toast" id="toast" role="status"></div>
 <script src="https://unpkg.com/mqtt@5.6.1/dist/mqtt.min.js"></script>
 <script>
-const MQTT_URL  = 'wss://broker.emqx.io:8084/mqtt';
-const MQTT_TOPIC = 'test1234.1';
-
-const $ = id => document.getElementById(id);
-let client = null;
-let totalMsg = 0, imgMsg = 0;
-
-function toast(msg, type) {
-  const t = $('toast');
-  t.textContent = msg;
-  t.className = 'toast ' + (type || '') + ' show';
-  clearTimeout(t._tid);
-  t._tid = setTimeout(() => t.className = 'toast', 2200);
+(() => {
+'use strict';
+const MQTT_URL='wss://broker.emqx.io:8084/mqtt',MQTT_TOPIC='test1234.1',DB_NAME='mqtt-receiver-history',STORE='messages',PAGE_SIZE=40;
+const $=id=>document.getElementById(id),decoder=new TextDecoder('utf-8');
+let db=null,client=null,activeFilter='all',renderedCount=0,totalForFilter=0,toastTimer=null,localBytes=0,localBytesKnown=false;
+function toast(message,type=''){const el=$('toast');el.textContent=message;el.className='toast '+type+' show';clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.className='toast',2600)}
+function setConnection(state,detail){const labels={connected:'已连接并订阅',connecting:'正在自动连接',offline:'连接已断开'};$('statusDot').className='dot '+(state==='connected'?'on':state==='connecting'?'connecting':'');$('statusText').textContent=labels[state]||labels.offline;$('statusSub').textContent=detail||MQTT_TOPIC}
+function openDB(){return new Promise((resolve,reject)=>{const req=indexedDB.open(DB_NAME,2);req.onupgradeneeded=(event)=>{const db=req.result;const tx=req.transaction;const has=db.objectStoreNames.contains(STORE);if(!has){const fresh=db.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});['receivedAt','kind','ir'].forEach((name)=>fresh.createIndex(name,name));return}const store=tx.objectStore(STORE);['receivedAt','kind','ir'].forEach((name)=>{if(!store.indexNames.contains(name))store.createIndex(name,name)});if(event.oldVersion<2){let n=0,hit=0,pending=true;const cur=store.openCursor();cur.onsuccess=()=>{const c=cur.result;if(c){const v=c.value;if(!('ir'in v)){v.ir=irFlag(new Uint8Array(v.bytes))?1:0;c.update(v);n++;if(v.ir)hit++}c.continue();return}if(pending){pending=false;console.info('[receiver] 升级(v'+event.oldVersion+'→2) 升级回填完成 '+n+' 条，其中红外 '+hit+' 条')}};cur.onerror=()=>{pending=false;console.warn('[receiver] 红外标记回填失败')}}};req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+function result(req){return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)})}
+function done(tx){return new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('数据库事务已取消'))})}
+function toText(bytes){try{return decoder.decode(bytes)}catch(_){return ''}}
+/* ── 设备原生报文 → 本仓库协议（MQTT_PUSH_PROTOCOL.md §3）归一化 ──
+   实测 topic test1234.1 上有三种形状：
+     finished  {phase:'finished',ts,media:{image_jpeg_base64,image_base64_bytes,snapshot_bytes,snapshot_url,…},result,summary,…}
+     accepted  {phase:'accepted',ts,request_id,…}                  ← 无图片
+     notify    {device_name,ts,text,meta:{rule_id,labels,confidence},has_snapshot,has_video}  ← 只有旗标，无图片字节
+   约定：图片取 media.image_jpeg_base64；ts 单位是「秒」故 ×1000 转成协议要求的毫秒；
+        detections 原生不下发，一律按空数组处理；annotated 无法证实，按 false（等价 §5.2 降级语义）。*/
+const NATIVE_B64_KEYS=['image_jpeg_base64','image_base64','data','snapshot_base64','jpeg_base64','jpg_base64','image','snapshot'],NATIVE_SIZE_KEYS=['image_base64_bytes','snapshot_bytes','size'];
+function firstKey(o,keys){for(const k of keys){if(o&&typeof o[k]==='string'&&o[k].length>64)return[k,o[k]]}return[null,'']}
+/* 红外报警识别：三处证据任一命中即判为红外推送（用户收到的报文里 text 含「红外移动抓拍」即为实据）*/
+function detectInfrared(p, native){
+  const meta=(native&&native.meta)||(p&&p.meta)||{};
+  const hay=[(native&&native.scene_id)||p.scene_id||'',meta.rule_id||'',
+             (meta.labels||[]).join(','),(p.text||''),(p.summary||'')].join('|');
+  const rule=/ir_motion|红外/i.test(((native&&native.scene_id)||'')+(meta.rule_id||''));
+  const label=(meta.labels||[]).some(x=>/红外/.test(String(x)));
+  const word=/红外/.test(hay);
+  return{isIR:word||label||rule, why:word?'text':(label?'labels':(rule?'rule_id':''))};
 }
-
-function updateStatus(connected) {
-  $('dot').className = 'dot ' + (connected ? 'on' : 'off');
-  $('statusText').innerHTML = connected
-    ? '已连接 · 订阅 <strong>' + MQTT_TOPIC + '</strong>'
-    : '未连接';
+function sizeOf(bytes,declared){
+  if(typeof bytes==='number'&&bytes>0)return bytes;
+  const d=Number(declared);
+  return Number.isFinite(d)&&d>0?d:null;
 }
-
-function connectMQTT() {
-  if (client) { client.end(true); client = null; }
-
-  updateStatus(false);
-  $('statusText').innerHTML = '正在连接…';
-
-  client = mqtt.connect(MQTT_URL, {
-    clientId: 'receiver_' + Math.random().toString(16).slice(2, 10),
-    clean: true,
-    connectTimeout: 10000,
-    reconnectPeriod: 3000,
-  });
-
-  client.on('connect', function () {
-    updateStatus(true);
-    toast('已连接到 MQTT Broker', 'ok');
-    client.subscribe(MQTT_TOPIC, { qos: 1 }, function (err) {
-      if (err) {
-        toast('订阅失败: ' + err.message, 'err');
-      } else {
-        console.log('[recv] 订阅成功:', MQTT_TOPIC);
-      }
-    });
-  });
-
-  client.on('message', function (topic, message) {
-    totalMsg++;
-    $('totalNum').textContent = totalMsg;
-    const now = new Date();
-    $('lastTime').textContent = now.toLocaleTimeString();
-
-    try {
-      const payload = JSON.parse(message.toString());
-
-      if (payload.type === 'camera_snapshot' && payload.data) {
-        imgMsg++;
-        $('imgNum').textContent = imgMsg;
-        addImage(payload);
-      } else {
-        addMessage(payload);
-      }
-    } catch (e) {
-      console.error('[recv] JSON 解析失败:', e);
-      addRaw(message.toString());
-    }
-  });
-
-  client.on('error', function (err) {
-    updateStatus(false);
-    toast('MQTT 错误: ' + err.message, 'err');
-    console.error('[recv] MQTT 错误:', err);
-  });
-
-  client.on('close', function () {
-    updateStatus(false);
-  });
-
-  client.on('reconnect', function () {
-    $('statusText').innerHTML = '正在重连…';
-  });
-
-  client.on('offline', function () {
-    updateStatus(false);
-  });
+function packIR(p,native){const d=detectInfrared(p,native);if(d.isIR){p.infrared=true;p._irWhy=d.why;}return p;}
+function nativeToProtocol(p){
+  if(!p||typeof p!=='object')return p;
+  if(p.type==='camera_snapshot'&&typeof p.data==='string')return p;              // 已是旧协议，原样走
+  const m=p.media&&typeof p.media==='object'?p.media:null;
+  let mk=m?firstKey(m,NATIVE_B64_KEYS):[null,''];
+  if(!mk[0])mk=firstKey(p,NATIVE_B64_KEYS);
+  const tsNum=(typeof p.ts==='number'&&p.ts>0)?p.ts:(typeof p.timestamp==='number'?p.timestamp:0);
+  const epochMs=tsNum?(tsNum>1e11?Math.round(tsNum):Math.round(tsNum*1000)):Date.now();
+  const shape=p.phase?('phase:'+p.phase):(typeof p.text==='string'?'notify':'unknown');
+  /* 无图消息（你实际收到的那种 notify 形状）也补全 §4 七个必填字段，保证解析一致、不报错 */
+  if(!mk[0]){
+    return packIR({type:'camera_snapshot',data:'',size:null,timestamp:epochMs,format:'image/jpeg',annotated:false,detections:[],
+      _filledFields:['annotated','detections'],_hasImage:false,_rawShape:'notify',_mediaFlags:{has_snapshot:p.has_snapshot,has_video:p.has_video},_hint:'设备已开启 connectors.media.attach_image，但通知载荷只给旗标不给字节',
+      _sizeDeclared:null,_decodedBytes:null,
+      _native:{phase:p.phase,source:p.source,scene_id:p.scene_id||p.device_name,request_id:p.request_id,event_id:p.event_id,
+        result:p.result,summary:p.summary||p.text,text:p.text,notified:p.notified,device_id:p.device_id,device_name:p.device_name,
+        ts:p.ts,meta:p.meta,has_video:p.has_video,has_snapshot:p.has_snapshot,      snapshot_url:null,video_url:null},
+      _tsUnit:tsNum>1e11?'milliseconds':'seconds'},p);
+  }
+  /* 有图：补全 §4 字段，data 为纯 base64（无 Data URL 前缀） */
+  let b64=String(mk[1]).trim();
+  const declared=m?(m.image_base64_bytes!=null?m.image_base64_bytes:m.snapshot_bytes):p.size;
+  if(b64.startsWith('data:'))b64=b64.slice(b64.indexOf(',')+1);                   // 先去前缀，再算字节，否则长度虚高
+  let bytes=null;                                                                    // 声明须在算之前
+  try{const clean=b64.replace(/\s/g,'');const bin=atob(clean);bytes=bin.length-(clean.endsWith('==')?2:clean.endsWith('=')?1:0)}catch(_){}
+  const img=b64.length>64;
+  return packIR({type:'camera_snapshot',
+    data:img?b64:'',                                   // 过短/损坏视为无图，避免产出坏 <img>
+    size:sizeOf(bytes,declared),
+    timestamp:epochMs,format:(typeof p.format==='string'?p.format:'image/jpeg'),
+    annotated:false,detections:[],                     // MQTT 报文不含逐帧框 → 空数组
+    _filledFields:img?['annotated','detections']:['annotated','detections','data'],
+    _hasImage:img,_rawShape:p.phase?'event':'media',
+    _sizeDeclared:declared,_decodedBytes:bytes,_native:{phase:p.phase,source:p.source,scene_id:p.scene_id,
+      request_id:p.request_id,event_id:p.event_id,result:p.result,summary:p.summary,text:p.text,notified:p.notified,
+      device_id:p.device_id,device_name:p.device_name,ts:p.ts,meta:p.meta,has_video:m?m.has_video:p.has_video,
+      snapshot_url:m?m.snapshot_url:null,video_url:m?m.video_url:null},_tsUnit:tsNum>1e11?'milliseconds':'seconds'},p);
 }
-
-function addImage(payload) {
-  const empty = $('emptyMsg');
-  if (empty) empty.remove();
-
-  const card = document.createElement('div');
-  card.className = 'card';
-
-  const time = new Date(payload.timestamp).toLocaleString('zh-CN');
-  const size = payload.size ? (payload.size / 1024).toFixed(1) + ' KB' : '-';
-
-  /* Y5 识别信息：兼容旧格式（无 annotated/detections 字段的推送） */
-  const dets = Array.isArray(payload.detections) ? payload.detections : [];
-  const detText = payload.annotated === undefined ? '' :
-    (dets.length
-      ? dets.map(function (d) {
-          return (d.label || 'object') + ' ' + Math.round((d.confidence || 0) * 100) + '%';
-        }).join('、')
-      : '未检出目标');
-  const headRight =
-    (payload.annotated
-      ? '<span class="badge ok-badge">' + (dets.length ? 'Y5 已标注' : 'Y5 未检出') + '</span>'
-      : '') +
-    '<span class="badge">#' + imgMsg + '</span>';
-
-  card.innerHTML =
-    '<div class="card-head">' +
-      '<span>📷 ' + time + '</span>' +
-      '<span>' + headRight + '</span>' +
-    '</div>' +
-    '<img src="data:image/jpeg;base64,' + payload.data + '" alt="截图" />' +
-    '<div class="card-footer">' +
-      (detText ? 'Y12 识别: ' + detText + ' &nbsp;|&nbsp; ' : '') +
-      '格式: ' + (payload.format || 'image/jpeg') + ' &nbsp;|&nbsp; ' +
-      '大小: ' + size + ' &nbsp;|&nbsp; ' +
-      '<a href="javascript:void(0)" class="dl-btn">下载</a>' +
-    '</div>';
-
-  card.querySelector('img').addEventListener('click', function () {
-    openLightbox(this.src);
-  });
-
-  card.querySelector('.dl-btn').addEventListener('click', function () {
-    downloadImage(payload.data);
-  });
-
-  const feed = $('feed');
-  feed.insertBefore(card, feed.firstChild);
-}
-
-function addMessage(payload) {
-  const empty = $('emptyMsg');
-  if (empty) empty.remove();
-
-  const card = document.createElement('div');
-  card.className = 'card';
-  const time = new Date(payload.timestamp || Date.now()).toLocaleString('zh-CN');
-  card.innerHTML =
-    '<div class="card-head"><span>' + (payload.type || '消息') + ' · ' + time + '</span></div>' +
-    '<div class="card-footer">' + JSON.stringify(payload, null, 2).slice(0, 300) + '</div>';
-
-  $('feed').insertBefore(card, $('feed').firstChild);
-}
-
-function addRaw(raw) {
-  const empty = $('emptyMsg');
-  if (empty) empty.remove();
-
-  const card = document.createElement('div');
-  card.className = 'card';
-  const preview = raw.length > 200 ? raw.slice(0, 200) + '…' : raw;
-  card.innerHTML =
-    '<div class="card-head"><span>📄 原始数据</span></div>' +
-    '<div class="card-footer">' + preview.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</div>';
-
-  $('feed').insertBefore(card, $('feed').firstChild);
-}
-
-function openLightbox(src) {
-  if (document.querySelector('.lightbox')) return;
-  const lb = document.createElement('div');
-  lb.className = 'lightbox';
-  lb.innerHTML = '<img src="' + src + '" />';
-  lb.addEventListener('click', function () { lb.remove(); });
-  document.body.appendChild(lb);
-}
-
-function downloadImage(base64) {
-  const link = document.createElement('a');
-  link.href = 'data:image/jpeg;base64,' + base64;
-  link.download = 'snapshot_' + Date.now() + '.jpg';
-  link.click();
-  toast('图片下载中…', 'ok');
-}
-
-$('btnConnect').addEventListener('click', connectMQTT);
-$('btnReconnect').addEventListener('click', function () {
-  if (client) { client.end(true); }
-  connectMQTT();
-  toast('正在重连…', '');
-});
-$('btnClear').addEventListener('click', function () {
-  $('feed').innerHTML = '<div class="empty" id="emptyMsg">等待消息…</div>';
-  totalMsg = 0; imgMsg = 0;
-  $('totalNum').textContent = '0';
-  $('imgNum').textContent = '0';
-  $('lastTime').textContent = '--';
-  toast('已清空', 'ok');
-});
-
-connectMQTT();
+function parseRecord(record){const text=toText(new Uint8Array(record.bytes));try{return{text,payload:nativeToProtocol(JSON.parse(text)),isJson:true}}catch(_){return{text,payload:null,isJson:false}}}
+function classify(bytes){try{const p=nativeToProtocol(JSON.parse(toText(bytes)));return p&&p.type==='camera_snapshot'&&typeof p.data==='string'&&p.data.length>0?'image':'data'}catch(_){return'data'}}
+function irFlag(bytes){try{const p=nativeToProtocol(JSON.parse(toText(bytes)));return !!(p&&p.infrared)}catch(_){return false}}
+/* 旧库升级回填：v1 记录没有 ir 字段，红外筛选会永久漏掉历史消息。
+   仅在确实缺失时重写，且只按存储顺序扫一遍；失败不阻断页面启动。 */
+async function backfillIR(){try{const tx=db.transaction(STORE,'readwrite'),store=tx.objectStore(STORE);let fixed=0;await new Promise((resolve,reject)=>{const req=store.openCursor();req.onsuccess=()=>{const cur=req.result;if(!cur){resolve();return}const v=cur.value;if(!('ir'in v)){v.ir=irFlag(new Uint8Array(v.bytes))?1:0;cur.update(v);fixed++}cur.continue()};req.onerror=()=>reject(req.error)});await done(tx);if(fixed)console.info('[receiver] 已为 %d 条历史记录补齐红外标记',fixed)}catch(error){console.error('[receiver] 红外标记回填失败',error)}}
+async function saveMessage(topic,message){const view=message instanceof Uint8Array?message:new Uint8Array(message),bytes=view.buffer.slice(view.byteOffset,view.byteOffset+view.byteLength),record={topic,receivedAt:Date.now(),kind:classify(new Uint8Array(bytes)),ir:irFlag(new Uint8Array(bytes))?1:0,byteLength:view.byteLength,bytes};const tx=db.transaction(STORE,'readwrite'),idPromise=result(tx.objectStore(STORE).add(record)),donePromise=done(tx);record.id=await idPromise;await donePromise;return record}
+async function getCounts(){const tx=db.transaction(STORE,'readonly'),store=tx.objectStore(STORE),totalPromise=result(store.count()),imagePromise=result(store.index('kind').count('image')),irPromise=result(store.index('ir').count(1));return{total:await totalPromise,images:await imagePromise,irs:await irPromise}}
+async function restoreLastTime(){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).index('receivedAt').openCursor(null,'prev');req.onsuccess=()=>{const cursor=req.result;if(cursor)$('lastTime').textContent=new Date(cursor.value.receivedAt).toLocaleTimeString('zh-CN',{hour12:false});resolve()};req.onerror=()=>reject(req.error)})}
+function filteredKind(){return activeFilter==='image'?'image':(activeFilter==='ir'?1:'data')}
+function getPage(offset,limit){return new Promise((resolve,reject)=>{const tx=db.transaction(STORE,'readonly'),store=tx.objectStore(STORE),source=activeFilter==='all'?store.index('receivedAt'):(activeFilter==='ir'?store.index('ir'):store.index('kind')),range=activeFilter==='all'?null:IDBKeyRange.only(filteredKind()),req=source.openCursor(range,'prev'),records=new Array();let skipped=0;req.onsuccess=()=>{const cursor=req.result;if(!cursor||records.length>=limit){resolve(records);return}if(skipped<offset){skipped++;cursor.continue();return}records.push(cursor.value);cursor.continue()};req.onerror=()=>reject(req.error)})}
+async function countActive(){const tx=db.transaction(STORE,'readonly'),store=tx.objectStore(STORE);return activeFilter==='all'?result(store.count()):result(store.index('kind').count(filteredKind()))}
+function formatBytes(value){if(!Number.isFinite(value)||value<1)return'0 B';const units=['B','KB','MB','GB'],level=Math.min(Math.floor(Math.log(value)/Math.log(1024)),units.length-1);return(value/Math.pow(1024,level)).toFixed(level?1:0)+' '+units[level]}
+function formatTime(value){const date=new Date(Number(value));return Number.isNaN(date.getTime())?'时间未知':date.toLocaleString('zh-CN',{hour12:false})}
+function el(tag,className,text){const node=document.createElement(tag);if(className)node.className=className;if(text!==undefined)node.textContent=text;return node}
+function download(blob,filename){const url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
+function action(box,label,handler){const button=el('button','link-btn',label);button.type='button';button.addEventListener('click',handler);box.appendChild(button)}
+function header(record,title,badgeText,badgeClass=''){const head=el('div','card-head'),titleBox=el('div','card-title'),badges=el('div','badges');titleBox.append(el('strong','',title),el('span','',formatTime(record.receivedAt)));if(record.ir)badges.append(el('span','badge ir','红外报警'));badges.append(el('span','badge '+badgeClass,badgeText),el('span','badge','#'+record.id));head.append(titleBox,badges);return head}
+function openLightbox(src){document.querySelectorAll('.lightbox').forEach(node=>node.remove());const overlay=el('div','lightbox'),image=new Image();image.src=src;image.alt='MQTT 接收图片大图';overlay.appendChild(image);overlay.addEventListener('click',()=>overlay.remove());document.addEventListener('keydown',function onKey(event){if(event.key==='Escape'){overlay.remove();document.removeEventListener('keydown',onKey)}});document.body.appendChild(overlay)}
+function extension(mime){return mime.includes('png')?'.png':mime.includes('webp')?'.webp':'.jpg'}
+function base64Blob(base64,mime){const binary=atob(base64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);return new Blob([bytes],{type:mime})}
+function imageCard(record,payload){const card=el('article','card'),detections=Array.isArray(payload.detections)?payload.detections:new Array(),badge=payload.annotated===false?'原始图片':detections.length?'已识别 '+detections.length:'未检出目标',mime=typeof payload.format==='string'?payload.format:'image/jpeg',src='data:'+mime+';base64,'+payload.data;card.appendChild(header(record,'摄像头截图',badge,payload.annotated===false?'':'ok'));const image=el('img','snapshot');image.src=src;image.alt='MQTT 摄像头截图';image.loading='lazy';image.addEventListener('click',()=>openLightbox(src));card.appendChild(image);const body=el('div','card-body');body.appendChild(el('div','meta','Topic：'+record.topic+' · 图片：'+formatBytes(Number(payload.size)||0)+' · 消息：'+formatBytes(record.byteLength)));const n=payload._native||{};const dev=[];if(payload.infrared)dev.push('红外报警（判据 '+(payload._irWhy||'-')+'）');if(payload.timestamp)dev.push('设备时间：'+formatTime(payload.timestamp));if(n.ts!=null)dev.push('原生 ts：'+n.ts+(payload._tsUnit==='seconds'?'（秒）':'（毫秒）'));if(Number.isFinite(payload._decodedBytes))dev.push(payload.size!==payload._decodedBytes?'size 不一致：声明 '+payload.size+' / 实解 '+payload._decodedBytes:'size 一致（'+payload._decodedBytes+' 字节）');if(n.result)dev.push('判定：'+n.result);if(n.summary)dev.push('说明：'+n.summary);if(dev.length)body.appendChild(el('div','meta meta-dev',dev.join('  ·  ')));if(detections.length){const list=el('div','detections');detections.forEach(item=>list.appendChild(el('span','detection',(item.label||'object')+' '+Math.round((Number(item.confidence)||0)*100)+'%')));body.appendChild(list)}const actions=el('div','actions');action(actions,'下载图片',()=>download(base64Blob(payload.data,mime),'snapshot_'+record.id+extension(mime)));action(actions,'下载原始消息',()=>download(new Blob([record.bytes],{type:'application/json'}),'mqtt_'+record.id+'.json'));body.appendChild(actions);const details=document.createElement('details'),preview=Object.assign({},payload,{data:'[Base64 图片数据，长度 '+payload.data.length+']'});details.append(el('summary','','查看消息字段'),el('pre','',JSON.stringify(preview,null,2)));body.appendChild(details);card.appendChild(body);return card}
+function binaryPreview(bytes){return Array.from(bytes.slice(0,256)).map(value=>value.toString(16).padStart(2,'0')).join(' ')+(bytes.length>256?'\n…其余内容请下载查看':'')}
+function dataCard(record,parsed){const card=el('article','card data-card'),title=parsed.isJson&&parsed.payload&&parsed.payload.type?String(parsed.payload.type):parsed.isJson?'JSON 数据':'原始 MQTT 数据';card.appendChild(header(record,title,parsed.isJson?'JSON':'RAW'));const body=el('div','card-body');body.appendChild(el('div','meta','Topic：'+record.topic+' · '+formatBytes(record.byteLength)));const details=document.createElement('details');details.open=true;details.appendChild(el('summary','','消息内容'));details.appendChild(el('pre','',parsed.isJson?JSON.stringify(parsed.payload,null,2):parsed.text||binaryPreview(new Uint8Array(record.bytes))));body.appendChild(details);const actions=el('div','actions');action(actions,'下载原始数据',()=>download(new Blob([record.bytes]),'mqtt_'+record.id+(parsed.isJson?'.json':'.bin')));body.appendChild(actions);card.appendChild(body);return card}
+function render(record,prepend=false){const parsed=parseRecord(record),isImage=parsed.isJson&&parsed.payload&&parsed.payload.type==='camera_snapshot'&&typeof parsed.payload.data==='string'&&parsed.payload.data.length>0;let card;try{card=isImage?imageCard(record,parsed.payload):dataCard(record,parsed)}catch(error){console.error('[receiver] 消息渲染失败',error);card=dataCard(record,parsed)}prepend?$('feed').prepend(card):$('feed').appendChild(card)}
+function empty(){const box=el('div','empty'),all=activeFilter==='all';box.append(el('div','empty-icon','◌'),el('div','strong',all?'等待接收消息':'暂无消息'),el('span','',all?'连接 MQTT 后，消息会自动显示并保存在本机':'该分类下还没有收到消息'));$('feed').replaceChildren(box)}
+async function computeLocalBytes(){const tx=db.transaction(STORE,'readonly'),req=tx.objectStore(STORE).openCursor();let sum=0;await new Promise((resolve,reject)=>{req.onsuccess=()=>{const c=req.result;if(c){sum+=c.value.byteLength||0;c.continue();return}resolve()};req.onerror=()=>reject(req.error)});localBytes=sum;localBytesKnown=true;return sum}
+async function refreshStats(){const counts=await getCounts();$('totalNum').textContent=counts.total.toLocaleString('zh-CN');$('imageNum').textContent=counts.images.toLocaleString('zh-CN');$('irNum').textContent=counts.irs.toLocaleString('zh-CN');$('countAll').textContent=counts.total;$('countImage').textContent=counts.images;$('countIr').textContent=counts.irs;$('countData').textContent=Math.max(counts.total-counts.images,0);if(navigator.storage&&navigator.storage.estimate){const estimate=await navigator.storage.estimate();const usage=localBytesKnown?localBytes:(estimate.usage||0);$('storageNum').textContent=formatBytes(usage);$('storageNum').title=estimate.quota?'可用配额：'+formatBytes(estimate.quota):''}else $('storageNum').textContent='浏览器本地'}
+async function resetFeed(){renderedCount=0;$('feed').replaceChildren();totalForFilter=await countActive();if(!totalForFilter){empty();$('loadMoreBtn').hidden=true;return}await loadMore()}
+async function loadMore(){const button=$('loadMoreBtn');button.disabled=true;const records=await getPage(renderedCount,PAGE_SIZE);records.forEach(record=>render(record));renderedCount+=records.length;button.hidden=renderedCount>=totalForFilter;button.disabled=false}
+async function incoming(topic,message){try{const record=await saveMessage(topic,message);$('lastTime').textContent=new Date(record.receivedAt).toLocaleTimeString('zh-CN',{hour12:false});localBytes+=record.byteLength;await refreshStats();totalForFilter=await countActive();const visible=activeFilter==='all'||activeFilter==='image'&&record.kind==='image'||activeFilter==='data'&&record.kind==='data';if(visible){const oldEmpty=$('feed').querySelector('.empty');if(oldEmpty)oldEmpty.remove();render(record,true);renderedCount++}$('loadMoreBtn').hidden=renderedCount>=totalForFilter}catch(error){console.error('[receiver] 消息保存失败',error);toast(error&&error.name==='QuotaExceededError'?'本地存储空间已满，消息未保存':'消息保存失败：'+error.message,'err')}}
+function connect(){if(typeof mqtt==='undefined'){setConnection('offline','MQTT 客户端脚本加载失败');toast('MQTT 客户端加载失败，请检查网络','err');return}if(client){client.end(true);client=null}setConnection('connecting',MQTT_URL);client=mqtt.connect(MQTT_URL,{clientId:'receiver_'+Math.random().toString(16).slice(2,10),clean:true,connectTimeout:10000,reconnectPeriod:3000});client.on('connect',()=>client.subscribe(MQTT_TOPIC,{qos:1},error=>{if(error){setConnection('offline','订阅失败：'+error.message);toast('MQTT 订阅失败','err');return}setConnection('connected',MQTT_TOPIC);toast('已自动连接并订阅 '+MQTT_TOPIC,'ok')}));client.on('message',incoming);client.on('reconnect',()=>setConnection('connecting','连接中断，正在重试'));client.on('offline',()=>setConnection('offline','网络离线，客户端会自动重试'));client.on('close',()=>setConnection('offline','连接关闭，等待自动重连'));client.on('error',error=>{console.error('[receiver] MQTT 错误',error);setConnection('offline',error.message||'MQTT 连接错误')})}
+async function clearHistory(){if(!confirm('确定清空全部本地 MQTT 历史吗？此操作无法撤销。'))return;const tx=db.transaction(STORE,'readwrite');tx.objectStore(STORE).clear();await done(tx);localBytes=0;$('lastTime').textContent='暂无';await refreshStats();await resetFeed();toast('本地历史已清空','ok')}
+async function exportHistory(){const button=$('exportBtn');button.disabled=true;try{const tx=db.transaction(STORE,'readonly'),records=await result(tx.objectStore(STORE).getAll()),exported=records.map(record=>{const parsed=parseRecord(record);return{id:record.id,topic:record.topic,receivedAt:record.receivedAt,receivedTime:new Date(record.receivedAt).toISOString(),kind:record.kind,byteLength:record.byteLength,data:parsed.isJson?parsed.payload:parsed.text||binaryPreview(new Uint8Array(record.bytes))}});download(new Blob([JSON.stringify(exported,null,2)],{type:'application/json;charset=utf-8'}),'mqtt_history_'+new Date().toISOString().replace(/[:.]/g,'-')+'.json');toast('历史记录已导出','ok')}catch(error){toast('导出失败：'+error.message,'err')}finally{button.disabled=false}}
+document.querySelectorAll('.filter').forEach(button=>button.addEventListener('click',async()=>{document.querySelectorAll('.filter').forEach(item=>item.classList.remove('active'));button.classList.add('active');activeFilter=button.dataset.filter;await resetFeed()}));
+$('reconnectBtn').addEventListener('click',connect);$('exportBtn').addEventListener('click',exportHistory);$('clearBtn').addEventListener('click',clearHistory);$('loadMoreBtn').addEventListener('click',loadMore);
+(async()=>{try{db=await openDB();await backfillIR();await computeLocalBytes();await refreshStats();await restoreLastTime();await resetFeed();connect()}catch(error){console.error('[receiver] 初始化失败',error);setConnection('offline','本地数据库初始化失败');toast('无法打开本地消息数据库：'+error.message,'err')}})();
+})();
 </script>
 </body>
 </html>
